@@ -124,12 +124,9 @@
   #banner .amount { font-size: 7vh; font-weight: 800; }
   #banner .extra { font-size: 4vh; }
   .hidden { display: none !important; }
-  /* Diagnostica temporanea della voce. */
-  #voiceDebug { position: absolute; left: 1vw; bottom: .5vh; font-size: 2.2vh; color: var(--muted); }
 </style>
 </head>
 <body>
-<div id="voiceDebug"></div>
 <div id="idle"><h1>Tomby</h1><p>La partita sta per cominciare…</p></div>
 <div id="app" class="hidden">
   <div id="board"><div id="grid"></div></div>
@@ -316,9 +313,8 @@ let lastPlayedId = 0;
 let audioUrl = null;
 // Un solo lettore, riusato: il Chromecast regge pochi elementi audio.
 const player = new Audio();
-player.onplaying = () => voiceDebug('voce: in riproduzione');
-player.onended = () => { voiceDebug('voce: ok'); releaseAudio(); };
-player.onerror = () => voiceDebug('voce: errore audio ' + (player.error && player.error.code));
+player.onended = releaseAudio;
+player.onerror = () => console.warn('Tomby: errore audio', player.error && player.error.code);
 function releaseAudio() {
   player.removeAttribute('src');
   player.load();
@@ -332,7 +328,6 @@ function onAudio(p) {
     audioParts = { id: p.id, n: p.n, parts: new Array(p.n), got: 0 };
   }
   if (audioParts.parts[p.i] === undefined) { audioParts.parts[p.i] = p.data; audioParts.got++; }
-  voiceDebug('voce: ricevuti ' + audioParts.got + '/' + audioParts.n);
   if (audioParts.got < audioParts.n) return;
   const bin = atob(audioParts.parts.join(''));
   lastPlayedId = audioParts.id;
@@ -343,11 +338,7 @@ function onAudio(p) {
   releaseAudio();
   audioUrl = URL.createObjectURL(new Blob([bytes], { type: p.mime || 'audio/wav' }));
   player.src = audioUrl;
-  player.play().catch((e) => voiceDebug('voce: ' + e.name + ' ' + e.message));
-}
-function voiceDebug(text) {
-  const el = document.getElementById('voiceDebug');
-  if (el) el.textContent = text;
+  player.play().catch((e) => console.warn('Tomby: audio non riprodotto', e));
 }
 
 function onMessage(msg) {
