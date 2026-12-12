@@ -311,28 +311,39 @@ function onBanner(b) {
 // ---- Voce sul TV ----
 // Il telefono sintetizza la frase con la voce scelta e la manda a pezzi
 // (un messaggio Cast non supera 64 KB): qui si ricompone e si riproduce.
-let audioParts = null;   // { id, n, parts: [] }
-let player = null;
+let audioParts = null;   // { id, n, parts: [], got }
+let lastPlayedId = 0;
+let audioUrl = null;
+// Un solo lettore, riusato: il Chromecast regge pochi elementi audio.
+const player = new Audio();
+player.onplaying = () => voiceDebug('voce: in riproduzione');
+player.onended = () => { voiceDebug('voce: ok'); releaseAudio(); };
+player.onerror = () => voiceDebug('voce: errore audio ' + (player.error && player.error.code));
+function releaseAudio() {
+  player.removeAttribute('src');
+  player.load();
+  if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+}
 function onAudio(p) {
   if (typeof p.id !== 'number' || !p.n || typeof p.data !== 'string') return;
+  if (p.id <= lastPlayedId) return; // frase già suonata o più vecchia
   if (!audioParts || audioParts.id !== p.id) {
-    if (audioParts && p.id < audioParts.id) return; // pezzo di una frase vecchia
+    if (audioParts && p.id < audioParts.id) return;
     audioParts = { id: p.id, n: p.n, parts: new Array(p.n), got: 0 };
   }
   if (audioParts.parts[p.i] === undefined) { audioParts.parts[p.i] = p.data; audioParts.got++; }
-  voiceDebug('voce ' + p.id + ': ricevuti ' + audioParts.got + '/' + audioParts.n);
+  voiceDebug('voce: ricevuti ' + audioParts.got + '/' + audioParts.n);
   if (audioParts.got < audioParts.n) return;
   const bin = atob(audioParts.parts.join(''));
+  lastPlayedId = audioParts.id;
+  audioParts = null;
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: p.mime || 'audio/wav' }));
-  if (player) { player.pause(); URL.revokeObjectURL(player.src); }
-  player = new Audio(url);
-  const id = p.id;
-  player.onplaying = () => voiceDebug('voce ' + id + ': in riproduzione');
-  player.onended = () => voiceDebug('voce ' + id + ': ok');
-  player.onerror = () => voiceDebug('voce ' + id + ': errore audio ' + (player.error && player.error.code));
-  player.play().catch((e) => voiceDebug('voce ' + id + ': ' + e.name + ' ' + e.message));
+  player.pause();
+  releaseAudio();
+  audioUrl = URL.createObjectURL(new Blob([bytes], { type: p.mime || 'audio/wav' }));
+  player.src = audioUrl;
+  player.play().catch((e) => voiceDebug('voce: ' + e.name + ' ' + e.message));
 }
 function voiceDebug(text) {
   const el = document.getElementById('voiceDebug');
