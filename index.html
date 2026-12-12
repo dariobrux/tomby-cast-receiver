@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomby</title>
+<!-- Cast Application Framework (receiver). Fuori da un Chromecast non viene usato. -->
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<script src="smorfia.js"></script>
+<style>
+  :root {
+    --bg: #0B3326; --surface: #124633; --empty: #175740; --empty-text: rgba(232,241,236,.6);
+    --drawn: #C62828; --drawn-text: #fff; --last: #FFC72C; --last-text: #3A1D00;
+    --accent: #FFC72C; --text: #fff; --muted: rgba(255,255,255,.7);
+  }
+  body.scuro {
+    --bg: #0E1116; --surface: #181D25; --empty: #222935; --empty-text: rgba(255,255,255,.5);
+    --drawn: #2F6FEB; --last: #FFB300; --last-text: #231600; --accent: #FFB300; --muted: rgba(255,255,255,.65);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  #app { position: absolute; inset: 0; padding: 2.2vh 2.2vh; display: flex; gap: 1.2vh; }
+
+  /* ---- Tabellone ---- */
+  #board { flex: 63; display: flex; align-items: center; justify-content: center; }
+  #grid { display: flex; flex-direction: column; }
+  .row { display: flex; }
+  .cell {
+    width: var(--c); height: var(--c); border-radius: calc(var(--c) * .18);
+    display: flex; align-items: center; justify-content: center;
+    background: var(--empty); color: var(--empty-text);
+    font-size: calc(var(--c) * .5); font-weight: 500;
+    transition: background .5s, color .5s, transform .3s;
+  }
+  .cell.drawn { background: var(--drawn); color: var(--drawn-text); font-weight: 900; }
+  .cell.last {
+    background: var(--last); color: var(--last-text); font-weight: 900;
+    box-shadow: 0 0 calc(var(--c) * .4) var(--last);
+    animation: pulse .9s ease-in-out infinite alternate;
+  }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.12); } }
+
+  /* ---- Pannello laterale ---- */
+  #side {
+    flex: 37; background: var(--surface); border-radius: 3vh;
+    padding: 2.5vh 2.2vw; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  }
+  #top { display: flex; align-items: center; gap: 1.5vw; }
+  .ball {
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-weight: 900; flex: none;
+    background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--b) 55%, white), var(--b) 55%, color-mix(in srgb, var(--b) 65%, black));
+    box-shadow: 0 .6vh 1.5vh rgba(0,0,0,.35);
+  }
+  #current { --b: var(--last); color: var(--last-text); width: min(30vh, 14vw); height: min(30vh, 14vw); font-size: min(15vh, 7vw); }
+  #current.pop { animation: pop .7s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: scale(0) rotate(-180deg); } to { transform: scale(1) rotate(0); } }
+  #stats .label { color: var(--muted); font-size: 3.5vh; }
+  #count { font-size: min(7.5vh, 3.6vw); font-weight: 800; white-space: nowrap; }
+  #timer { display: flex; align-items: center; gap: 1vw; margin-top: 1.5vh; }
+  #ring { width: 13vh; height: 13vh; }
+  #ring circle { fill: none; stroke-width: 10; }
+  #ring .bg { stroke: var(--empty); }
+  #ring .fg { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+  #ring text { fill: var(--text); font-size: 38px; font-weight: 800; text-anchor: middle; dominant-baseline: central; }
+  #status { color: var(--accent); font-size: 4.5vh; font-weight: 900; letter-spacing: .15em; }
+  #smorfia { height: 11vh; margin-top: 1.5vh; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  #smorfia .nap { color: var(--accent); font-size: 4.5vh; font-weight: 800; }
+  #smorfia .ita { color: var(--muted); font-size: 3.2vh; font-style: italic; }
+  #prevLabel { color: var(--muted); font-size: 3vh; }
+  #prev { display: flex; justify-content: space-between; height: 8.5vh; margin-top: .8vh; }
+  #prev .ball { --b: var(--drawn); color: var(--drawn-text); width: 8.5vh; height: 8.5vh; font-size: 4.2vh; }
+  #prizes { flex: 1; display: flex; flex-direction: column; justify-content: space-around; margin-top: 2vh; }
+  .prize { display: flex; align-items: center; font-size: 4.2vh; font-weight: 600; }
+  .prize .icon { width: 2.2em; color: var(--accent); }
+  .prize .name { flex: 1; }
+  .prize.next { color: var(--accent); font-weight: 900; }
+  .prize.done { color: var(--muted); opacity: .5; text-decoration: line-through; }
+
+  /* ---- Attesa e banner ---- */
+  #idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #idle h1 { color: var(--accent); font-size: 22vh; font-weight: 900; }
+  #idle p { color: var(--muted); font-size: 5vh; }
+  #banner {
+    position: absolute; inset: 0; background: rgba(0,0,0,.6);
+    display: none; align-items: center; justify-content: center;
+  }
+  #banner.show { display: flex; }
+  #banner .box {
+    background: var(--drawn); border: .5vh solid var(--accent); border-radius: 4vh;
+    padding: 4vh 6vw; text-align: center; box-shadow: 0 0 6vh color-mix(in srgb, var(--accent) 50%, transparent);
+    animation: pop .7s cubic-bezier(.3,1.6,.5,1);
+  }
+  #banner .title { color: var(--accent); font-size: 12vh; font-weight: 900; letter-spacing: .05em; }
+  #banner .amount { font-size: 7vh; font-weight: 800; }
+  #banner .extra { font-size: 4vh; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="idle"><h1>Tomby</h1><p>La partita sta per cominciare…</p></div>
+<div id="app" class="hidden">
+  <div id="board"><div id="grid"></div></div>
+  <div id="side">
+    <div id="top">
+      <div id="current" class="ball">?</div>
+      <div id="stats">
+        <div class="label">Estratti</div>
+        <div id="count">0/90</div>
+        <div id="timer">
+          <svg id="ring" viewBox="0 0 100 100">
+            <circle class="bg" cx="50" cy="50" r="44"></circle>
+            <circle class="fg" cx="50" cy="50" r="44"></circle>
+            <text x="50" y="52"></text>
+          </svg>
+          <div id="status"></div>
+        </div>
+      </div>
+    </div>
+    <div id="smorfia"></div>
+    <div id="prevLabel">Precedenti</div>
+    <div id="prev"></div>
+    <div id="prizes"></div>
+  </div>
+</div>
+<div id="banner"><div class="box"><div class="title"></div><div class="amount"></div><div class="extra"></div></div></div>
+
+<script>
+'use strict';
+// Deve coincidere con kCastNamespace in lib/cast/cast_config.dart.
+const NAMESPACE = 'urn:x-cast:com.dariobrux.tomby';
+const PRIZES = [['ambo','Ambo'],['terno','Terno'],['quaterno','Quaterno'],['cinquina','Cinquina'],['tombola','Tombola']];
+const RING_LEN = 2 * Math.PI * 44;
+
+let game = null;          // stato ricevuto dal telefono
+let deadline = null;      // istante locale della prossima estrazione
+let lastShown = null;
+let bannerTimer = null;
+
+const $ = (id) => document.getElementById(id);
+
+function euro(cents) {
+  const e = Math.floor(Math.abs(cents) / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return (cents < 0 ? '-' : '') + e + ',' + String(Math.abs(cents) % 100).padStart(2, '0') + ' €';
+}
+
+// ---- Tabellone 1..90 a 6 blocchi ----
+function buildGrid() {
+  const grid = $('grid');
+  for (let r = 0; r < 9; r++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.marginTop = r === 0 ? '0' : (r % 3 === 0 ? 'calc(var(--c) * .55)' : 'calc(var(--c) * .12)');
+    for (let c = 0; c < 10; c++) {
+      const n = r * 10 + c + 1;
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.id = 'n' + n;
+      cell.textContent = n;
+      cell.style.marginLeft = c === 0 ? '0' : (c === 5 ? 'calc(var(--c) * .55)' : 'calc(var(--c) * .12)');
+      row.appendChild(cell);
+    }
+    grid.appendChild(row);
+  }
+  sizeGrid();
+}
+function sizeGrid() {
+  const b = $('board');
+  const w = b.clientWidth, h = b.clientHeight;
+  const c = Math.min(w / (10 + 8 * .12 + .55), h / (9 + 6 * .12 + 2 * .55));
+  $('grid').style.setProperty('--c', c + 'px');
+}
+window.addEventListener('resize', sizeGrid);
+
+// ---- Stato ----
+function onState(payload) {
+  const settings = payload.settings || {};
+  document.body.classList.toggle('scuro', settings.theme === 'scuro');
+  game = payload.game || null;
+  $('idle').classList.toggle('hidden', !!game);
+  $('app').classList.toggle('hidden', !game);
+  if (!game) { deadline = null; return; }
+  sizeGrid();
+
+  // Il countdown usa l'orologio locale: niente dipendenza dall'ora del telefono.
+  if (game.status === 'running' && game.nextDrawAtMs && payload.sentAtMs) {
+    deadline = Date.now() + Math.max(0, game.nextDrawAtMs - payload.sentAtMs);
+  } else {
+    deadline = null;
+  }
+
+  const drawn = game.sequence.slice(0, game.drawnCount);
+  const set = new Set(drawn);
+  const last = drawn.length ? drawn[drawn.length - 1] : null;
+  for (let n = 1; n <= 90; n++) {
+    const el = $('n' + n);
+    el.classList.toggle('drawn', set.has(n) && n !== last);
+    el.classList.toggle('last', n === last);
+  }
+
+  const cur = $('current');
+  cur.textContent = last ?? '?';
+  if (last !== lastShown) {
+    cur.classList.remove('pop'); void cur.offsetWidth; cur.classList.add('pop');
+    lastShown = last;
+  }
+  $('count').textContent = drawn.length + '/90';
+
+  const showSmorfia = settings.smorfiaEnabled !== false && last;
+  if (showSmorfia && window.SMORFIA) {
+    const [nap, ita] = window.SMORFIA[last - 1];
+    $('smorfia').innerHTML = '';
+    const a = document.createElement('div'); a.className = 'nap'; a.textContent = nap;
+    $('smorfia').appendChild(a);
+    if (nap.toLowerCase() !== ita.toLowerCase()) {
+      const b = document.createElement('div'); b.className = 'ita'; b.textContent = ita;
+      $('smorfia').appendChild(b);
+    }
+  } else {
+    $('smorfia').innerHTML = '';
+  }
+
+  const prev = drawn.slice(0, -1).reverse().slice(0, 5);
+  $('prev').innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const d = document.createElement('div');
+    if (i < prev.length) { d.className = 'ball'; d.textContent = prev[i]; }
+    else { d.style.width = '8.5vh'; }
+    $('prev').appendChild(d);
+  }
+
+  const awarded = new Set((game.awards || []).map((a) => a.type));
+  const next = PRIZES.find(([k]) => !awarded.has(k));
+  $('prizes').innerHTML = '';
+  for (const [key, label] of PRIZES) {
+    const row = document.createElement('div');
+    row.className = 'prize' + (awarded.has(key) ? ' done' : (next && next[0] === key ? ' next' : ''));
+    row.innerHTML = '<span class="icon"></span><span class="name"></span><span class="amt"></span>';
+    row.querySelector('.icon').textContent = awarded.has(key) ? '✔' : (next && next[0] === key ? '▸' : '');
+    row.querySelector('.name').textContent = label;
+    row.querySelector('.amt').textContent = euro((game.prizeAmounts || {})[key] || 0);
+    $('prizes').appendChild(row);
+  }
+
+  $('status').textContent = game.status === 'finished' ? 'FINE'
+    : game.drawnCount >= 90 ? 'FINITI'
+    : game.status === 'paused' ? 'IN PAUSA' : '';
+  tick();
+}
+
+function tick() {
+  if (!game) return;
+  const total = Math.max(1, game.currentIntervalMs || 10000);
+  let remaining;
+  if (deadline) remaining = Math.max(0, deadline - Date.now());
+  else remaining = game.status === 'paused' ? (game.remainingWhenPausedMs || 0) : 0;
+  const fg = document.querySelector('#ring .fg');
+  fg.style.strokeDasharray = RING_LEN;
+  fg.style.strokeDashoffset = RING_LEN * (1 - Math.min(1, remaining / total));
+  fg.style.stroke = deadline ? 'var(--accent)' : 'var(--muted)';
+  document.querySelector('#ring text').textContent = deadline ? Math.ceil(remaining / 1000) : 'II';
+}
+setInterval(tick, 100);
+
+function onBanner(b) {
+  const box = $('banner');
+  box.querySelector('.title').textContent = b.title;
+  box.querySelector('.amount').textContent = euro(b.amount);
+  const extra = [];
+  if (b.winners > 1) extra.push(b.winners + ' vincitori · ' + euro(Math.floor(b.amount / b.winners)) + ' a testa');
+  if (b.names && b.names.trim()) extra.push(b.names.trim());
+  box.querySelector('.extra').textContent = extra.join(' · ');
+  box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => box.classList.remove('show'), 6000);
+}
+
+/** Messaggio dal telefono: { type: 'state' | 'banner', payload: {...} }. */
+function onMessage(msg) {
+  if (typeof msg === 'string') { try { msg = JSON.parse(msg); } catch (e) { return; } }
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'state') onState(msg.payload || {});
+  else if (msg.type === 'banner') onBanner(msg.payload || {});
+}
+window.tombyMessage = onMessage; // per le prove in un browser
+
+buildGrid();
+
+const isDemo = location.search.includes('demo');
+if (!isDemo && typeof cast !== 'undefined' && cast.framework) {
+  const context = cast.framework.CastReceiverContext.getInstance();
+  context.addCustomMessageListener(NAMESPACE, (event) => onMessage(event.data));
+  const options = new cast.framework.CastReceiverOptions();
+  options.disableIdleTimeout = true;  // nessun video: non chiudere per inattività
+  options.skipPlayersLoad = true;
+  context.start(options);
+} else if (isDemo) {
+  // Anteprima nel browser: index.html?demo
+  const seq = Array.from({ length: 90 }, (_, i) => i + 1).sort(() => Math.random() - .5);
+  let count = 12;
+  const send = () => onMessage({ type: 'state', payload: {
+    sentAtMs: Date.now(),
+    settings: { theme: location.search.includes('scuro') ? 'scuro' : 'classico', smorfiaEnabled: true },
+    game: { sequence: seq, drawnCount: count, status: 'running', nextDrawAtMs: Date.now() + 5000,
+      currentIntervalMs: 5000, prizeAmounts: { ambo: 200, terno: 300, quaterno: 400, cinquina: 500, tombola: 600 },
+      awards: [{ type: 'ambo', amountCents: 200, winners: 1 }] } } });
+  send();
+  setInterval(() => { count = Math.min(90, count + 1); send(); }, 5000);
+  if (location.search.includes('banner')) onBanner({ title: 'TERNO!', amount: 300, winners: 2, names: 'Zia Rosa' });
+}
+</script>
+</body>
+</html>
