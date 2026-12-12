@@ -12,10 +12,16 @@
     --bg: #0B3326; --surface: #124633; --empty: #175740; --empty-text: rgba(232,241,236,.6);
     --drawn: #C62828; --drawn-text: #fff; --last: #FFC72C; --last-text: #3A1D00;
     --accent: #FFC72C; --text: #fff; --muted: rgba(255,255,255,.7);
+    /* Sfumature delle palline già calcolate: il browser del Chromecast
+       è vecchio e non conosce le funzioni di miscela dei colori. */
+    --last-hi: #FFE08B; --last-lo: #A6811D; --drawn-hi: #E08989; --drawn-lo: #811A1A;
+    --accent-glow: rgba(255,199,44,.5);
   }
   body.scuro {
     --bg: #0E1116; --surface: #181D25; --empty: #222935; --empty-text: rgba(255,255,255,.5);
     --drawn: #2F6FEB; --last: #FFB300; --last-text: #231600; --accent: #FFB300; --muted: rgba(255,255,255,.65);
+    --last-hi: #FFD573; --last-lo: #A67400; --drawn-hi: #8DB0F4; --drawn-lo: #1F4899;
+    --accent-glow: rgba(255,179,0,.5);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
@@ -24,7 +30,7 @@
     font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
     font-variant-numeric: tabular-nums;
   }
-  #app { position: absolute; inset: 0; padding: 2.2vh 2.2vh; display: flex; gap: 1.2vh; }
+  #app { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 2.2vh 2.2vh; display: flex; gap: 1.2vh; }
 
   /* ---- Tabellone ---- */
   #board { flex: 63; display: flex; align-items: center; justify-content: center; }
@@ -54,10 +60,11 @@
   .ball {
     border-radius: 50%; display: flex; align-items: center; justify-content: center;
     font-weight: 900; flex: none;
-    background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--b) 55%, white), var(--b) 55%, color-mix(in srgb, var(--b) 65%, black));
+    background: var(--b);
+    background: radial-gradient(circle at 32% 30%, var(--b-hi), var(--b) 55%, var(--b-lo));
     box-shadow: 0 .6vh 1.5vh rgba(0,0,0,.35);
   }
-  #current { --b: var(--last); color: var(--last-text); width: min(30vh, 14vw); height: min(30vh, 14vw); font-size: min(15vh, 7vw); }
+  #current { --b: var(--last); --b-hi: var(--last-hi); --b-lo: var(--last-lo); color: var(--last-text); width: min(30vh, 14vw); height: min(30vh, 14vw); font-size: min(15vh, 7vw); }
   #current.pop { animation: pop .7s cubic-bezier(.3,1.6,.5,1); }
   @keyframes pop { from { transform: scale(0) rotate(-180deg); } to { transform: scale(1) rotate(0); } }
   #stats .label { color: var(--muted); font-size: 3.5vh; }
@@ -74,7 +81,7 @@
   #smorfia .ita { color: var(--muted); font-size: 3.2vh; font-style: italic; }
   #prevLabel { color: var(--muted); font-size: 3vh; }
   #prev { display: flex; justify-content: space-between; height: 8.5vh; margin-top: .8vh; }
-  #prev .ball { --b: var(--drawn); color: var(--drawn-text); width: 8.5vh; height: 8.5vh; font-size: 4.2vh; }
+  #prev .ball { --b: var(--drawn); --b-hi: var(--drawn-hi); --b-lo: var(--drawn-lo); color: var(--drawn-text); width: 8.5vh; height: 8.5vh; font-size: 4.2vh; }
   #prizes { flex: 1; display: flex; flex-direction: column; justify-content: space-around; margin-top: 2vh; }
   .prize { display: flex; align-items: center; font-size: 4.2vh; font-weight: 600; }
   .prize .icon { width: 2.2em; color: var(--accent); }
@@ -83,17 +90,17 @@
   .prize.done { color: var(--muted); opacity: .5; text-decoration: line-through; }
 
   /* ---- Attesa e banner ---- */
-  #idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #idle { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   #idle h1 { color: var(--accent); font-size: 22vh; font-weight: 900; }
   #idle p { color: var(--muted); font-size: 5vh; }
   #banner {
-    position: absolute; inset: 0; background: rgba(0,0,0,.6);
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.6);
     display: none; align-items: center; justify-content: center;
   }
   #banner.show { display: flex; }
   #banner .box {
     background: var(--drawn); border: .5vh solid var(--accent); border-radius: 4vh;
-    padding: 4vh 6vw; text-align: center; box-shadow: 0 0 6vh color-mix(in srgb, var(--accent) 50%, transparent);
+    padding: 4vh 6vw; text-align: center; box-shadow: 0 0 6vh var(--accent-glow);
     animation: pop .7s cubic-bezier(.3,1.6,.5,1);
   }
   #banner .title { color: var(--accent); font-size: 12vh; font-weight: 900; letter-spacing: .05em; }
@@ -281,11 +288,34 @@ function onBanner(b) {
 }
 
 /** Messaggio dal telefono: { type: 'state' | 'banner', payload: {...} }. */
+// ---- Voce sul TV ----
+// Il telefono sintetizza la frase con la voce scelta e la manda a pezzi
+// (un messaggio Cast non supera 64 KB): qui si ricompone e si riproduce.
+let audioParts = null;   // { id, n, parts: [] }
+let player = null;
+function onAudio(p) {
+  if (typeof p.id !== 'number' || !p.n || typeof p.data !== 'string') return;
+  if (!audioParts || audioParts.id !== p.id) {
+    if (audioParts && p.id < audioParts.id) return; // pezzo di una frase vecchia
+    audioParts = { id: p.id, n: p.n, parts: new Array(p.n), got: 0 };
+  }
+  if (audioParts.parts[p.i] === undefined) { audioParts.parts[p.i] = p.data; audioParts.got++; }
+  if (audioParts.got < audioParts.n) return;
+  const bin = atob(audioParts.parts.join(''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: p.mime || 'audio/wav' }));
+  if (player) { player.pause(); URL.revokeObjectURL(player.src); }
+  player = new Audio(url);
+  player.play().catch((e) => console.warn('Tomby: audio non riprodotto', e));
+}
+
 function onMessage(msg) {
   if (typeof msg === 'string') { try { msg = JSON.parse(msg); } catch (e) { return; } }
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'state') onState(msg.payload || {});
   else if (msg.type === 'banner') onBanner(msg.payload || {});
+  else if (msg.type === 'audio') onAudio(msg.payload || {});
 }
 window.tombyMessage = onMessage; // per le prove in un browser
 
