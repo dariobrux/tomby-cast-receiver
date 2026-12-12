@@ -60,11 +60,10 @@
   .ball {
     border-radius: 50%; display: flex; align-items: center; justify-content: center;
     font-weight: 900; flex: none;
-    background: var(--b);
-    background: radial-gradient(circle at 32% 30%, var(--b-hi), var(--b) 55%, var(--b-lo));
+
     box-shadow: 0 .6vh 1.5vh rgba(0,0,0,.35);
   }
-  #current { --b: var(--last); --b-hi: var(--last-hi); --b-lo: var(--last-lo); color: var(--last-text); width: min(30vh, 14vw); height: min(30vh, 14vw); font-size: min(15vh, 7vw); }
+  #current { color: var(--last-text); width: min(30vh, 14vw); height: min(30vh, 14vw); font-size: min(15vh, 7vw); }
   #current.pop { animation: pop .7s cubic-bezier(.3,1.6,.5,1); }
   @keyframes pop { from { transform: scale(0) rotate(-180deg); } to { transform: scale(1) rotate(0); } }
   #stats .label { color: var(--muted); font-size: 3.5vh; }
@@ -81,10 +80,28 @@
   #smorfia .ita { color: var(--muted); font-size: 3.2vh; font-style: italic; }
   #prevLabel { color: var(--muted); font-size: 3vh; }
   #prev { display: flex; justify-content: space-between; height: 8.5vh; margin-top: .8vh; }
-  #prev .ball { --b: var(--drawn); --b-hi: var(--drawn-hi); --b-lo: var(--drawn-lo); color: var(--drawn-text); width: 8.5vh; height: 8.5vh; font-size: 4.2vh; }
+  #prev .ball { color: var(--drawn-text); width: 8.5vh; height: 8.5vh; font-size: 4.2vh; }
   #prizes { flex: 1; display: flex; flex-direction: column; justify-content: space-around; margin-top: 2vh; }
   .prize { display: flex; align-items: center; font-size: 4.2vh; font-weight: 600; }
-  .prize .icon { width: 2.2em; color: var(--accent); }
+  /* Colori scritti per esteso: il browser del Chromecast è vecchio. */
+  #current { background: #FFC72C; background: radial-gradient(circle at 32% 30%, #FFE08B, #FFC72C 55%, #A6811D); }
+  #prev .ball { background: #C62828; background: radial-gradient(circle at 32% 30%, #E08989, #C62828 55%, #811A1A); }
+  body.scuro #current { background: #FFB300; background: radial-gradient(circle at 32% 30%, #FFD573, #FFB300 55%, #A67400); }
+  body.scuro #prev .ball { background: #2F6FEB; background: radial-gradient(circle at 32% 30%, #8DB0F4, #2F6FEB 55%, #1F4899); }
+  /* Icone disegnate: il font del Chromecast non ha i simboli ▸ e ✔. */
+  .prize .icon { width: 2.2em; flex: none; display: flex; align-items: center; }
+  .prize.next .icon::before {
+    content: ''; width: 0; height: 0;
+    border-top: .35em solid transparent; border-bottom: .35em solid transparent;
+    border-left: .5em solid #FFC72C;
+  }
+  body.scuro .prize.next .icon::before { border-left-color: #FFB300; }
+  .prize.done .icon::before {
+    content: ''; width: .3em; height: .6em; margin-left: .2em; margin-bottom: .15em;
+    border-right: .14em solid #FFC72C; border-bottom: .14em solid #FFC72C;
+    transform: rotate(45deg);
+  }
+  body.scuro .prize.done .icon::before { border-color: #FFB300; }
   .prize .name { flex: 1; }
   .prize.next { color: var(--accent); font-weight: 900; }
   .prize.done { color: var(--muted); opacity: .5; text-decoration: line-through; }
@@ -248,7 +265,7 @@ function onState(payload) {
     const row = document.createElement('div');
     row.className = 'prize' + (awarded.has(key) ? ' done' : (next && next[0] === key ? ' next' : ''));
     row.innerHTML = '<span class="icon"></span><span class="name"></span><span class="amt"></span>';
-    row.querySelector('.icon').textContent = awarded.has(key) ? '✔' : (next && next[0] === key ? '▸' : '');
+    // L'icona (freccia o spunta) la disegna il CSS da .next / .done.
     row.querySelector('.name').textContent = label;
     row.querySelector('.amt').textContent = euro((game.prizeAmounts || {})[key] || 0);
     $('prizes').appendChild(row);
