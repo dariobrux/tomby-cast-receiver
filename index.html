@@ -124,9 +124,12 @@
   #banner .amount { font-size: 7vh; font-weight: 800; }
   #banner .extra { font-size: 4vh; }
   .hidden { display: none !important; }
+  /* Diagnostica temporanea della voce. */
+  #voiceDebug { position: absolute; left: 1vw; bottom: .5vh; font-size: 2.2vh; color: var(--muted); }
 </style>
 </head>
 <body>
+<div id="voiceDebug"></div>
 <div id="idle"><h1>Tomby</h1><p>La partita sta per cominciare…</p></div>
 <div id="app" class="hidden">
   <div id="board"><div id="grid"></div></div>
@@ -317,6 +320,7 @@ function onAudio(p) {
     audioParts = { id: p.id, n: p.n, parts: new Array(p.n), got: 0 };
   }
   if (audioParts.parts[p.i] === undefined) { audioParts.parts[p.i] = p.data; audioParts.got++; }
+  voiceDebug('voce ' + p.id + ': ricevuti ' + audioParts.got + '/' + audioParts.n);
   if (audioParts.got < audioParts.n) return;
   const bin = atob(audioParts.parts.join(''));
   const bytes = new Uint8Array(bin.length);
@@ -324,7 +328,15 @@ function onAudio(p) {
   const url = URL.createObjectURL(new Blob([bytes], { type: p.mime || 'audio/wav' }));
   if (player) { player.pause(); URL.revokeObjectURL(player.src); }
   player = new Audio(url);
-  player.play().catch((e) => console.warn('Tomby: audio non riprodotto', e));
+  const id = p.id;
+  player.onplaying = () => voiceDebug('voce ' + id + ': in riproduzione');
+  player.onended = () => voiceDebug('voce ' + id + ': ok');
+  player.onerror = () => voiceDebug('voce ' + id + ': errore audio ' + (player.error && player.error.code));
+  player.play().catch((e) => voiceDebug('voce ' + id + ': ' + e.name + ' ' + e.message));
+}
+function voiceDebug(text) {
+  const el = document.getElementById('voiceDebug');
+  if (el) el.textContent = text;
 }
 
 function onMessage(msg) {
